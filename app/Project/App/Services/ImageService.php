@@ -4,73 +4,142 @@ namespace App\Services;
 use Core\QueryBuilder;
 
 class ImageService {
+
     private QueryBuilder $query;
-    
+
     public function __construct() {
         $this->query = new QueryBuilder();
     }
-    
-    public static function serve($imagePath) {
-        $imagePath = __DIR__ . "/../.." . $imagePath;
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mimeType = finfo_file($finfo, $imagePath);
-        finfo_close($finfo);
-        
-        header("Content-Type: " . $mimeType);
-        header("Cache-Control: private, max-age=3600");
-        readfile($imagePath);
-        exit;
-    }
 
-    public function serveUserPicture(int $userId) {
-        $query = new QueryBuilder;
-        $response = $query->select()->from("users")->where("id","=", $userId)->fetch();
-        $path = __DIR__ ."/../../" . $response["profile_picture"];
-        if (!file_exists($path)) {
-            throw new \Exception("Fichier non trouvé");
+    /* ============================
+       DYNAMIC UPLOAD ROOT
+    ============================ */
+    private static function uploadRoot(): string
+    {
+        $path = getenv('UPLOAD_PATH') ?: '/home/php/uploads';
+
+        $path = rtrim($path, '/');
+
+        if (!is_dir($path)) {
+            if (!mkdir($path, 0777, true) && !is_dir($path)) {
+                throw new \Exception("Impossible de créer le dossier upload : " . $path);
+            }
         }
-        
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mimeType = finfo_file($finfo, $path);
 
+        return $path;
+    }
+
+    /* ============================
+       NORMALIZE SUB PATH
+       (prevent uploads/uploads bug)
+    ============================ */
+    private static function normalizeSubPath(string $path): string
+    {
+        $path = trim($path, '/');
+        $path = preg_replace('#^uploads/#', '', $path);
+        return $path;
+    }
+
+    /* ============================
+       SERVE IMAGE (GENERIC)
+    ============================ */
+    public static function serve($imagePath) {
+
+        $relativePath = self::normalizeSubPath($imagePath);
+        $absolutePath = self::uploadRoot() . '/' . $relativePath;
+
+        if (!file_exists($absolutePath)) {
+            throw new \Exception("Fichier non trouvé : " . $absolutePath);
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mimeType = finfo_file($finfo, $absolutePath);
         finfo_close($finfo);
-        
+
         header("Content-Type: " . $mimeType);
         header("Cache-Control: private, max-age=3600");
-        readfile($path);
+        readfile($absolutePath);
         exit;
     }
 
+    /* ============================
+       SERVE USER PROFILE PICTURE
+    ============================ */
+    public function serveUserPicture(int $userId) {
+
+        $query = new QueryBuilder;
+        $response = $query
+            ->select()
+            ->from("users")
+            ->where("id","=", $userId)
+            ->fetch();
+
+        if (!$response || empty($response["profile_picture"])) {
+            throw new \Exception("Image utilisateur introuvable");
+        }
+
+        $relativePath = self::normalizeSubPath($response["profile_picture"]);
+        $absolutePath = self::uploadRoot() . '/' . $relativePath;
+
+        if (!file_exists($absolutePath)) {
+            throw new \Exception("Fichier non trouvé : " . $absolutePath);
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mimeType = finfo_file($finfo, $absolutePath);
+        finfo_close($finfo);
+
+        header("Content-Type: " . $mimeType);
+        header("Cache-Control: private, max-age=3600");
+        readfile($absolutePath);
+        exit;
+    }
+
+    /* ============================
+       UPLOAD IMAGE
+    ============================ */
     public static function uploadPhoto($file, $uploadDir): ?string
     {
-        $uploadDir = __DIR__ . "/../../" . $uploadDir. "/";
-        
+        $subDir = self::normalizeSubPath($uploadDir);
+        $uploadDir = self::uploadRoot() . '/' . $subDir . '/';
+
         if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0777, true);
+            if (!mkdir($uploadDir, 0777, true) && !is_dir($uploadDir)) {
+                throw new \Exception("Impossible de créer le dossier : " . $uploadDir);
+            }
         }
 
-        $filename = uniqid() . "_" . basename($file['name']);
+        // Secure filename
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename($file['name']));
+        $filename = uniqid('', true) . "_" . $safeName;
         $uploadPath = $uploadDir . $filename;
 
-        if (move_uploaded_file($file['tmp_name'], $uploadPath)) {
-            $relativePath = str_replace(realpath(__DIR__ . "/../../"), '', realpath($uploadPath));
-            return $relativePath;
+        if (!move_uploaded_file($file['tmp_name'], $uploadPath)) {
+            throw new \Exception("Erreur lors de l'upload du fichier");
         }
 
-        throw new \Exception("an Error occured") ;
+        // Path stored in database (public path)
+        return '/uploads/' . $subDir . '/' . $filename;
     }
-    
+
+    /* ============================
+       DELETE IMAGE
+    ============================ */
     public static function delete($imagePath) {
-        
-        $imagePath = __DIR__ . "/../.." . $imagePath;
-        if (file_exists($imagePath)) {
-            unlink($imagePath);
+
+        $relativePath = self::normalizeSubPath($imagePath);
+        $absolutePath = self::uploadRoot() . '/' . $relativePath;
+
+        if (file_exists($absolutePath)) {
+            unlink($absolutePath);
         } else {
             throw new \Exception("Fichier non trouvé");
         }
-
     }
-    
+
+    /* ============================
+       BUSINESS METHODS
+    ============================ */
     public function getGroupImages($groupId, $userId) {
         return $this->query
             ->select(['images.*', 'users.username as uploaded_by_username'])
@@ -81,7 +150,7 @@ class ImageService {
             ->andWhere('group_members.user_id', '=', $userId)
             ->fetchAll();
     }
-    
+
     public function getImage($imageId) {
         return $this->query
             ->select()
