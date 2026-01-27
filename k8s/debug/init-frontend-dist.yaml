@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: init-frontend-dist
+spec:
+  containers:
+    - name: init-frontend
+      image: app-nginx:latest
+      command: ["/bin/sh", "-c"]
+      args:
+        - cp -R /var/www/public/dist/* /data || true && sleep 3
+      volumeMounts:
+        - name: frontend-dist
+          mountPath: /data
+  volumes:
+    - name: frontend-dist
+      persistentVolumeClaim:
+        claimName: frontend-dist
+  restartPolicy: Never

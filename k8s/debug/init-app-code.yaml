@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: init-app-code
+spec:
+  containers:
+    - name: init-code-php
+      image: app-php:latest
+      command: ["/bin/sh", "-c"]
+      args:
+        - cp -R /home/php/* /data && sleep 3
+      volumeMounts:
+        - name: app-code
+          mountPath: /data
+  volumes:
+    - name: app-code
+      persistentVolumeClaim:
+        claimName: app-code
+  restartPolicy: Never

@@ -1,0 +1,52 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mariadb-backup
+spec:
+  schedule: "0 2 * * *"   # tous les jours à 02h
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: mariadb-backup
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: backup
+            image: mariadb:10.11
+            env:
+            - name: DB_HOST
+              value: mariadb
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: mariadb-secret
+                  key: database-name
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: mariadb-secret
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mariadb-secret
+                  key: app-password
+            volumeMounts:
+            - name: backup
+              mountPath: /backup
+            command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              TS=$(date +%F_%H-%M)
+              mysqldump -h $DB_HOST -u$DB_USER -p$DB_PASSWORD $DB_NAME | gzip > /backup/${DB_NAME}_${TS}.sql.gz
+              echo "Backup completed at $TS"
+          volumes:
+          - name: backup
+            persistentVolumeClaim:
+              claimName: mariadb-backup-pvc

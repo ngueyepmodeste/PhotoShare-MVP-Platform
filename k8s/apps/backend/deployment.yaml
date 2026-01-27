@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+
+      containers:
+        - name: php
+          image: app-php:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 9000
+          envFrom:
+            - configMapRef:
+                name: backend-config
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mariadb-secret
+                  key: app-password
+          resources:
+            requests:
+              memory: 800Mi
+              cpu: 500m
+            limits:
+              memory: 1000Mi
+              cpu: 800m
+          volumeMounts:
+            - name: uploads
+              mountPath: /home/php/uploads
+            - name: app-code
+              mountPath: /home/php
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploads-data
+        - name: app-code
+          persistentVolumeClaim:
+            claimName: app-code
+      
