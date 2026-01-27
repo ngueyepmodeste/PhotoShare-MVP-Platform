@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: copy-frontend
+spec:
+  containers:
+    - name: copy-css-frontend
+      image: busybox
+      command: ["/bin/sh", "-c"]
+      args:
+        - cp -R /host/dist/* /data && sleep 3
+      volumeMounts:
+        - name: host-dist
+          mountPath: /host/dist
+        - name: frontend-dist
+          mountPath: /data
+  volumes:
+    - name: host-dist
+      hostPath:
+        path: /home/prod/PhotoShare-MVP-Platform/app/framework-css/dist
+        type: Directory
+    - name: frontend-dist
+      persistentVolumeClaim:
+        claimName: frontend-dist
+  restartPolicy: Never

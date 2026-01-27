@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: copy-app-code
+spec:
+  containers:
+    - name: copy-app-code
+      image: busybox
+      command: ["/bin/sh", "-c"]
+      args:
+        - cp -R /host/Project/* /data && sleep 3
+      volumeMounts:
+        - name: host-code
+          mountPath: /host/Project
+        - name: app-code
+          mountPath: /data
+  volumes:
+    - name: host-code
+      hostPath:
+        path: /home/prod/PhotoShare-MVP-Platform/app/Project
+        type: Directory
+    - name: app-code
+      persistentVolumeClaim:
+        claimName: app-code
+  restartPolicy: Never

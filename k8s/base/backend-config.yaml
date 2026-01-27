@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+data:
+  APP_ENV: "prod"
+  DATABASE_HOST: "mariadb"
+  DATABASE_PORT: "3306"
+  DATABASE_NAME: "picture"
+  DATABASE_USER: "modeste"
